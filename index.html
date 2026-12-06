@@ -71,6 +71,7 @@ a{color:var(--accent)}
       <input type="range" id="zoom" min="1" max="3" step="0.01" value="1">
       <p class="muted">फोटोलाई तान्नुहोस् र जुमले ठीक पार्नुहोस्। अन्डाकार घेरामा अनुहार राख्नुहोस्।</p>
 
+      <label style="display:flex;gap:8px;align-items:center;margin-top:14px;font-size:15px"><input type="checkbox" id="bgw" checked style="width:18px;height:18px"> पृष्ठभूमि सेतो बनाउनुहोस्</label>
       <button id="dl" disabled>४. डाउनलोड गर्नुहोस् (JPG, ३०० DPI)</button>
     </div>
   </div>
@@ -83,6 +84,7 @@ a{color:var(--accent)}
       <li>सामान्य अनुहार, मुस्कान नहुने गरी।</li>
       <li>सादा र उज्यालो पृष्ठभूमि; दिउँसोको घाम वा सादा भित्ती राम्रो।</li>
     </ol>
+    <p class="muted">कपडा परिवर्तन (जस्तै सुट लगाइदिने) यो संस्करणमा छैन। यसका लागि AI इमेज सेवा चाहिन्छ, र आधिकारिक कागजातको फोटो परिवर्तन गर्दा अस्वीकार हुन सक्छ।</p>
     <p class="muted">साइज र नियमहरू देश र निकायअनुसार फरक हुन सक्छन्। आवेदन दिनुअघि आधिकारिक नियम (दूतावास वा भिसा केन्द्र) जाँच्नुहोस्।</p>
   </div>
 
@@ -176,6 +178,44 @@ view.addEventListener("pointermove", function(e){
 });
 view.addEventListener("pointerup", function(){ drag = null; });
 view.addEventListener("pointercancel", function(){ drag = null; });
+function loadSeg(){
+  return new Promise(function(res, rej){
+    if (window.SelfieSegmentation) return res();
+    var s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js";
+    s.onload = function(){ res(); };
+    s.onerror = function(){ rej(new Error("cdn")); };
+    document.head.appendChild(s);
+  });
+}
+var seg = null;
+function whiten(c){
+  return loadSeg().then(function(){
+    if (!seg) {
+      seg = new SelfieSegmentation({locateFile: function(f){ return "https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/" + f; }});
+      seg.setOptions({modelSelection: 1});
+    }
+    return new Promise(function(res, rej){
+      seg.onResults(function(r){
+        var o = document.createElement("canvas"); o.width = c.width; o.height = c.height;
+        var x = o.getContext("2d");
+        x.drawImage(r.segmentationMask, 0, 0, o.width, o.height);
+        x.globalCompositeOperation = "source-in";
+        x.drawImage(r.image, 0, 0, o.width, o.height);
+        x.globalCompositeOperation = "destination-over";
+        x.fillStyle = "#ffffff"; x.fillRect(0, 0, o.width, o.height);
+        res(o);
+      });
+      seg.send({image: c}).catch(rej);
+    });
+  });
+}
+function saveCanvas(c, p){
+  c.toBlob(function(b){
+    var a = document.createElement("a"); a.href = URL.createObjectURL(b);
+    a.download = "photo-" + p.w + "x" + p.h + "mm.jpg"; a.click();
+  }, "image/jpeg", 0.95);
+}
 dl.addEventListener("click", function(){
   if (!img) return;
   var f = frame(), p = preset();
@@ -183,11 +223,16 @@ dl.addEventListener("click", function(){
   var c = document.createElement("canvas"); c.width = outW; c.height = outH;
   var x = c.getContext("2d"); x.fillStyle = "#ffffff"; x.fillRect(0, 0, outW, outH);
   x.drawImage(img, (f.x - st.ox) / st.s, (f.y - st.oy) / st.s, f.w / st.s, f.h / st.s, 0, 0, outW, outH);
-  c.toBlob(function(b){
-    var a = document.createElement("a"); a.href = URL.createObjectURL(b);
-    a.download = "photo-" + p.w + "x" + p.h + "mm.jpg"; a.click();
-  }, "image/jpeg", 0.95);
+  var status = document.getElementById("status");
+  if (document.getElementById("bgw").checked) {
+    status.textContent = "पृष्ठभूमि सेतो बनाउँदै… (पहिलोपटक केही सेकेन्ड लाग्न सक्छ)";
+    whiten(c).then(function(o){ status.textContent = "✓ डाउनलोड भयो।"; saveCanvas(o, p); })
+      .catch(function(){ status.textContent = "पृष्ठभूमि सेतो बनाउन सकिएन (इन्टरनेट वा CDN समस्या)। सादा फोटो डाउनलोड गरिँदैछ।"; saveCanvas(c, p); });
+  } else {
+    saveCanvas(c, p);
+  }
 });
+
 updateInfo(); draw();
 </script>
 </body>
