@@ -27,6 +27,10 @@ li{margin:4px 0}
 footer{color:var(--muted);font-size:14px;border-top:1px solid var(--line);margin-top:24px;padding-top:14px}
 a{color:var(--accent)}
 .hidden{display:none}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.row button{width:auto;margin-top:0;flex:1;min-width:180px}
+.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+.status{color:var(--accent);font-weight:600;margin:12px 0 0}
 </style>
 </head>
 <body>
@@ -36,8 +40,14 @@ a{color:var(--accent)}
   <p class="muted">पासपोर्ट वा भिसाका लागि फोटो मिलाउनुहोस्। फोटो तपाईंको फोनमै प्रशोधन हुन्छ, कहीं अपलोड हुँदैन।</p>
 
   <div class="card">
-    <label for="file">१. फोटो छान्नुहोस्</label>
-    <input type="file" id="file" accept="image/*">
+    <p><strong>१. फोटो छान्नुहोस्</strong></p>
+    <div class="row">
+      <button class="ghost" id="btnGallery" type="button">📁 ग्यालरीबाट छान्नुहोस्</button>
+      <button class="ghost" id="btnCamera" type="button">📷 क्यामेराले खिच्नुहोस्</button>
+    </div>
+    <input type="file" id="file" accept="image/*" hidden>
+    <input type="file" id="cam" accept="image/*" capture="user" hidden>
+    <p class="status" id="status">अहिलेसम्म फोटो छानिएको छैन।</p>
   </div>
 
   <div class="card layout">
@@ -130,12 +140,21 @@ function updateInfo(){
   document.getElementById("sizeInfo").textContent = p.w + " × " + p.h + " mm · आउटपुट " + outW + " × " + outH + " px";
   document.getElementById("customBox").className = presetEl.value === "custom" ? "" : "hidden";
 }
-fileEl.addEventListener("change", function(){
-  var f = fileEl.files[0]; if (!f) return;
+function loadFile(f){
+  if (!f) return;
   img = new Image();
-  img.onload = function(){ fit(); draw(); dl.disabled = false; };
+  img.onload = function(){
+    fit(); draw(); dl.disabled = false;
+    document.getElementById("status").textContent = "✓ फोटो छानियो। अब फोटोलाई तान्नुहोस् र जुमले ठीक पार्नुहोस्।";
+    view.scrollIntoView({behavior: "smooth", block: "center"});
+  };
+  img.onerror = function(){ document.getElementById("status").textContent = "यो फोटो खोल्न सकिएन। अर्को फोटो छान्नुहोस्।"; };
   img.src = URL.createObjectURL(f);
-});
+}
+fileEl.addEventListener("change", function(){ loadFile(fileEl.files[0]); });
+document.getElementById("cam").addEventListener("change", function(){ loadFile(this.files[0]); });
+document.getElementById("btnGallery").addEventListener("click", function(){ fileEl.click(); });
+document.getElementById("btnCamera").addEventListener("click", function(){ document.getElementById("cam").click(); });
 function reflow(){ updateInfo(); if (img) { fit(); draw(); } else draw(); }
 presetEl.addEventListener("change", reflow);
 cwEl.addEventListener("input", reflow);
