@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visa Photo - पासपोर्ट र भिसा फोटो</title>
+<meta name="description" content="Crop and resize passport and visa photos to standard sizes, in your browser. Photos never leave your device.">
+<style>
+:root{--bg:#0d0f14;--panel:#161a22;--text:#f2f4f8;--muted:#9aa3b2;--accent:#b7f36b;--line:#262c38}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.55}
+.wrap{max-width:820px;margin:0 auto;padding:22px 18px 40px}
+h1{font-size:28px;margin:4px 0 6px}
+.muted{color:var(--muted);font-size:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
+.layout{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+canvas{background:#222;border-radius:10px;touch-action:none;max-width:100%;height:auto;cursor:move}
+.ctrl{flex:1;min-width:240px}
+label{display:block;margin:12px 0 6px;font-size:15px}
+select,input[type=number]{width:100%;background:#0d0f14;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:15px}
+input[type=range]{width:100%}
+button{background:var(--accent);color:#0d0f14;border:0;border-radius:10px;padding:12px 16px;font-weight:600;cursor:pointer;font-size:15px;width:100%;margin-top:14px}
+button:disabled{opacity:.45;cursor:default}
+.size{font-size:14px;color:var(--accent);margin-top:6px}
+ol{padding-left:20px;margin:6px 0}
+li{margin:4px 0}
+footer{color:var(--muted);font-size:14px;border-top:1px solid var(--line);margin-top:24px;padding-top:14px}
+a{color:var(--accent)}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="muted">Doko Apps</div>
+  <h1>Visa Photo</h1>
+  <p class="muted">पासपोर्ट वा भिसाका लागि फोटो मिलाउनुहोस्। फोटो तपाईंको फोनमै प्रशोधन हुन्छ, कहीं अपलोड हुँदैन।</p>
+
+  <div class="card">
+    <label for="file">१. फोटो छान्नुहोस्</label>
+    <input type="file" id="file" accept="image/*">
+  </div>
+
+  <div class="card layout">
+    <canvas id="view" width="360" height="440"></canvas>
+    <div class="ctrl">
+      <label for="preset">२. साइज छान्नुहोस्</label>
+      <select id="preset">
+        <option value="35x45">पासपोर्ट / Schengen / UK (३५ × ४५ mm)</option>
+        <option value="51x51">US पासपोर्ट (२ × २ इन्च, ५१ × ५१ mm)</option>
+        <option value="custom">आफ्नै साइज</option>
+      </select>
+      <div id="customBox" class="hidden">
+        <label for="cw">चौडाइ (mm)</label>
+        <input type="number" id="cw" value="35" min="10" max="100">
+        <label for="ch">उचाइ (mm)</label>
+        <input type="number" id="ch" value="45" min="10" max="100">
+      </div>
+      <p class="size" id="sizeInfo"></p>
+
+      <label for="zoom">३. जुम</label>
+      <input type="range" id="zoom" min="1" max="3" step="0.01" value="1">
+      <p class="muted">फोटोलाई तान्नुहोस् र जुमले ठीक पार्नुहोस्। अन्डाकार घेरामा अनुहार राख्नुहोस्।</p>
+
+      <button id="dl" disabled>४. डाउनलोड गर्नुहोस् (JPG, ३०० DPI)</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <strong>फोटो खिच्दा ध्यान दिनुपर्ने कुरा</strong>
+    <ol>
+      <li>अनुहार सोझो राख्नुहोस्, कपाल अनुहारबाट नछोपिने गरी।</li>
+      <li>चस्मा नलगाउनुहोस्, टाउकोमा टोपी वा हेडस्कार्फ नलगाउनुहोस् (धार्मिक कारण बाहेक, देशको नियम हेर्नुहोस्)।</li>
+      <li>सामान्य अनुहार, मुस्कान नहुने गरी।</li>
+      <li>सादा र उज्यालो पृष्ठभूमि; दिउँसोको घाम वा सादा भित्ती राम्रो।</li>
+    </ol>
+    <p class="muted">साइज र नियमहरू देश र निकायअनुसार फरक हुन सक्छन्। आवेदन दिनुअघि आधिकारिक नियम (दूतावास वा भिसा केन्द्र) जाँच्नुहोस्।</p>
+  </div>
+
+  <footer>
+    <p>© Doko Apps · <a href="https://dokoapps.github.io/">Doko Apps</a></p>
+  </footer>
+</div>
+<script>
+var CW = 360, CH = 440, FH = 340;
+var view = document.getElementById("view"), vc = view.getContext("2d");
+var img = null, st = {s:1, ox:0, oy:0, base:1};
+var fileEl = document.getElementById("file"), presetEl = document.getElementById("preset"), zoomEl = document.getElementById("zoom");
+var cwEl = document.getElementById("cw"), chEl = document.getElementById("ch"), dl = document.getElementById("dl");
+
+function preset(){
+  if (presetEl.value === "custom") return {w: +cwEl.value || 35, h: +chEl.value || 45};
+  var parts = presetEl.value.split("x");
+  return {w: +parts[0], h: +parts[1]};
+}
+function frame(){
+  var p = preset(), fh = FH, fw = Math.round(FH * p.w / p.h);
+  if (fw > CW - 20) { fw = CW - 20; fh = Math.round(fw * p.h / p.w); }
+  return {x: (CW - fw) / 2, y: (CH - fh) / 2, w: fw, h: fh};
+}
+function clamp(){
+  if (!img) return;
+  var f = frame(), iw = img.width * st.s, ih = img.height * st.s;
+  if (st.ox > f.x) st.ox = f.x;
+  if (st.ox + iw < f.x + f.w) st.ox = f.x + f.w - iw;
+  if (st.oy > f.y) st.oy = f.y;
+  if (st.oy + ih < f.y + f.h) st.oy = f.y + f.h - ih;
+}
+function fit(){
+  var f = frame();
+  st.base = Math.max(f.w / img.width, f.h / img.height);
+  st.s = st.base * (+zoomEl.value);
+  st.ox = CW / 2 - img.width * st.s / 2;
+  st.oy = CH / 2 - img.height * st.s / 2;
+  clamp();
+}
+function draw(){
+  vc.fillStyle = "#222"; vc.fillRect(0, 0, CW, CH);
+  if (!img) { vc.fillStyle = "#9aa3b2"; vc.textAlign = "center"; vc.font = "16px system-ui"; vc.fillText("पहिले फोटो छान्नुहोस्", CW / 2, CH / 2); return; }
+  vc.drawImage(img, st.ox, st.oy, img.width * st.s, img.height * st.s);
+  var f = frame();
+  vc.fillStyle = "rgba(0,0,0,0.55)";
+  vc.beginPath(); vc.rect(0, 0, CW, CH); vc.rect(f.x, f.y, f.w, f.h); vc.fill("evenodd");
+  vc.strokeStyle = "#b7f36b"; vc.lineWidth = 2; vc.strokeRect(f.x, f.y, f.w, f.h);
+  vc.setLineDash([6, 6]);
+  vc.beginPath(); vc.ellipse(CW / 2, f.y + f.h * 0.42, f.w * 0.28, f.h * 0.26, 0, 0, Math.PI * 2); vc.stroke();
+  vc.setLineDash([]);
+}
+function updateInfo(){
+  var p = preset(), outW = Math.round(p.w / 25.4 * 300), outH = Math.round(p.h / 25.4 * 300);
+  document.getElementById("sizeInfo").textContent = p.w + " × " + p.h + " mm · आउटपुट " + outW + " × " + outH + " px";
+  document.getElementById("customBox").className = presetEl.value === "custom" ? "" : "hidden";
+}
+fileEl.addEventListener("change", function(){
+  var f = fileEl.files[0]; if (!f) return;
+  img = new Image();
+  img.onload = function(){ fit(); draw(); dl.disabled = false; };
+  img.src = URL.createObjectURL(f);
+});
+function reflow(){ updateInfo(); if (img) { fit(); draw(); } else draw(); }
+presetEl.addEventListener("change", reflow);
+cwEl.addEventListener("input", reflow);
+chEl.addEventListener("input", reflow);
+zoomEl.addEventListener("input", function(){
+  if (!img) return;
+  var cxI = (CW / 2 - st.ox) / st.s, cyI = (CH / 2 - st.oy) / st.s;
+  st.s = st.base * (+zoomEl.value);
+  st.ox = CW / 2 - cxI * st.s; st.oy = CH / 2 - cyI * st.s;
+  clamp(); draw();
+});
+var drag = null;
+view.addEventListener("pointerdown", function(e){ if (!img) return; drag = {x: e.clientX, y: e.clientY, ox: st.ox, oy: st.oy}; view.setPointerCapture(e.pointerId); });
+view.addEventListener("pointermove", function(e){
+  if (!drag) return;
+  var rect = view.getBoundingClientRect(), k = CW / rect.width;
+  st.ox = drag.ox + (e.clientX - drag.x) * k; st.oy = drag.oy + (e.clientY - drag.y) * k;
+  clamp(); draw();
+});
+view.addEventListener("pointerup", function(){ drag = null; });
+view.addEventListener("pointercancel", function(){ drag = null; });
+dl.addEventListener("click", function(){
+  if (!img) return;
+  var f = frame(), p = preset();
+  var outW = Math.round(p.w / 25.4 * 300), outH = Math.round(p.h / 25.4 * 300);
+  var c = document.createElement("canvas"); c.width = outW; c.height = outH;
+  var x = c.getContext("2d"); x.fillStyle = "#ffffff"; x.fillRect(0, 0, outW, outH);
+  x.drawImage(img, (f.x - st.ox) / st.s, (f.y - st.oy) / st.s, f.w / st.s, f.h / st.s, 0, 0, outW, outH);
+  c.toBlob(function(b){
+    var a = document.createElement("a"); a.href = URL.createObjectURL(b);
+    a.download = "photo-" + p.w + "x" + p.h + "mm.jpg"; a.click();
+  }, "image/jpeg", 0.95);
+});
+updateInfo(); draw();
+</script>
+</body>
+</html>
